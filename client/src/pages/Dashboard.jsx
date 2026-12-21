@@ -1,5 +1,7 @@
 
 import ScanHistory from "../components/ScanHistory";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 function getStatusText(status) {
     const statuses = {
@@ -290,6 +292,277 @@ function RiskScoreBreakdown({ breakdown }) {
         </div>
     );
 }
+// Визначає колір оцінки AI-ризику.
+function getPageContentRiskColor(score) {
+    if (score === null || score === undefined) {
+        return "#94a3b8";
+    }
+
+    if (score >= 70) return "#ef4444";
+    if (score >= 30) return "#f59e0b";
+
+    return "#22c55e";
+}
+
+// Перекладає рівень критичності індикатора.
+function getIndicatorSeverity(severity) {
+    const severities = {
+        critical: "Критичний",
+        high: "Високий",
+        medium: "Середній",
+        low: "Низький"
+    };
+
+    return severities[severity] || "Не визначено";
+}
+
+// Визначає колір критичності індикатора.
+function getIndicatorSeverityColor(severity) {
+    const colors = {
+        critical: "#ef4444",
+        high: "#f97316",
+        medium: "#f59e0b",
+        low: "#22c55e"
+    };
+
+    return colors[severity] || "#94a3b8";
+}
+
+// AI-аналіз вмісту HTML-сторінки.
+
+function PageContentAnalysis({ pageContent }) {
+    const [expanded, setExpanded] = useState(false);
+
+    if (!pageContent) {
+        return null;
+    }
+
+    const indicators = Array.isArray(pageContent.indicators)
+        ? pageContent.indicators
+        : [];
+
+    const isCompleted = pageContent.status === "completed";
+
+    const riskScore = Number(pageContent.riskScore);
+
+    const hasRiskScore =
+        isCompleted &&
+        pageContent.riskScore !== null &&
+        pageContent.riskScore !== undefined &&
+        Number.isFinite(riskScore) &&
+        riskScore >= 0 &&
+        riskScore <= 100;
+
+    const riskColor = getPageContentRiskColor(
+        hasRiskScore ? riskScore : null
+    );
+
+    return (
+        <div className="page-content-panel">
+
+            {/* Заголовок */}
+            <div className="analysis-panel-heading">
+                <div>
+                    <h3>AI Page Content Analysis</h3>
+                    <p className="page-content-subtitle">
+                        Аналіз вмісту HTML за допомогою Gemini
+                    </p>
+                </div>
+
+                <span>AI CONTENT CHECK</span>
+            </div>
+
+            {!isCompleted ? (
+                <div className="page-content-unavailable">
+                    <strong>
+                        Аналіз вмісту сторінки недоступний
+                    </strong>
+
+                    <p>
+                        {pageContent.error ||
+                            "Не вдалося виконати AI-аналіз цієї сторінки."}
+                    </p>
+                </div>
+            ) : (
+                <>
+                    {/* Основна оцінка */}
+                    {hasRiskScore ? (
+                        <div className="page-content-score">
+
+                            <div className="page-content-score-top">
+                                <div>
+                                    <span>Оцінка AI-ризику</span>
+
+                                    <strong style={{ color: riskColor }}>
+                                        {riskScore}
+                                        <small>/100</small>
+                                    </strong>
+                                </div>
+
+                                <div
+                                    className="page-content-risk-level"
+                                    style={{
+                                        color: riskColor,
+                                        borderColor: riskColor
+                                    }}
+                                >
+                                    {pageContent.riskLevel ||
+                                        "Рівень не визначено"}
+                                </div>
+                            </div>
+
+                            <div className="page-content-progress">
+                                <div
+                                    style={{
+                                        width: `${riskScore}%`,
+                                        background: riskColor
+                                    }}
+                                />
+                            </div>
+
+                        </div>
+                    ) : (
+                        <div className="page-content-unavailable">
+                            <strong>
+                                Оцінку ризику не отримано
+                            </strong>
+
+                            <p>
+                                Gemini не повернув коректну оцінку сторінки.
+                            </p>
+                        </div>
+                    )}
+
+                    {/* Висновок завжди видимий */}
+                    {pageContent.summary && (
+                        <div className="page-content-summary">
+                            <h4>Висновок AI-аналізу</h4>
+                            <p>{pageContent.summary}</p>
+                        </div>
+                    )}
+
+                    {/* Додаткова інформація */}
+                    {hasRiskScore && (
+                        <>
+                            {expanded && (
+                                <div className="page-content-details">
+
+                                    {/* Виявлені ознаки */}
+                                    <div className="page-content-indicators">
+
+                                        <div className="page-content-indicators-heading">
+                                            <h4>Виявлені ознаки</h4>
+                                            <span>{indicators.length}</span>
+                                        </div>
+
+                                        {indicators.length > 0 ? (
+                                            indicators.map((indicator, index) => (
+                                                <div
+                                                    className="page-content-indicator"
+                                                    key={`${indicator.title}-${index}`}
+                                                >
+                                                    <div className="page-content-indicator-top">
+                                                        <strong>
+                                                            {indicator.title}
+                                                        </strong>
+
+                                                        <span
+                                                            style={{
+                                                                color: getIndicatorSeverityColor(
+                                                                    indicator.severity
+                                                                )
+                                                            }}
+                                                        >
+                                                            {getIndicatorSeverity(
+                                                                indicator.severity
+                                                            )}
+                                                        </span>
+                                                    </div>
+
+                                                    <p>{indicator.description}</p>
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="page-content-empty">
+                                                Ознак фішингу не виявлено.
+                                            </div>
+                                        )}
+
+                                    </div>
+
+                                    {/* Технічна інформація AI-аналізу */}
+                                    <div className="page-content-metadata">
+
+                                        {pageContent.model && (
+                                            <div>
+                                                <span>Модель AI</span>
+                                                <strong>{pageContent.model}</strong>
+                                            </div>
+                                        )}
+
+                                        {pageContent.finalUrl && (
+                                            <div>
+                                                <span>Кінцева адреса</span>
+                                                <strong>{pageContent.finalUrl}</strong>
+                                            </div>
+                                        )}
+
+                                        {pageContent.htmlSize !== undefined && (
+                                            <div>
+                                                <span>Розмір HTML</span>
+                                                <strong>
+                                                    {Number(pageContent.htmlSize).toLocaleString("uk-UA")} байт
+                                                </strong>
+                                            </div>
+                                        )}
+
+                                        {pageContent.duration !== undefined && (
+                                            <div>
+                                                <span>Тривалість аналізу</span>
+                                                <strong>{pageContent.duration} мс</strong>
+                                            </div>
+                                        )}
+
+                                        {pageContent.redirectCount !== undefined && (
+                                            <div>
+                                                <span>Перенаправлення</span>
+                                                <strong>{pageContent.redirectCount}</strong>
+                                            </div>
+                                        )}
+
+                                    </div>
+
+                                    <p className="page-content-disclaimer">
+                                        AI-оцінка є окремим аналітичним показником
+                                        і не змінює технічну оцінку URL-адреси.
+                                    </p>
+
+                                </div>
+                            )}
+
+                            {/* Кнопка розгортання */}
+                            <div className="page-content-toggle-wrapper">
+                                <button
+                                    className="page-content-toggle"
+                                    onClick={() => setExpanded(!expanded)}
+                                >
+                                    {expanded ? "Згорнути" : "Розгорнути"}
+
+                                    <ChevronDown
+                                        size={16}
+                                        className={expanded ? "rotated" : ""}
+                                    />
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </>
+            )}
+
+        </div>
+    );
+}
+
 
 // Компонент аналізу перенаправлень.
 function RedirectAnalysis({ redirect }) {
@@ -502,8 +775,17 @@ function Dashboard({
                     </div>
                 )}
 
+
                 <div className="scan-input-wrapper">
+                    <label
+                        htmlFor="scan-url"
+                        className="visually-hidden"
+                    >
+                        Посилання для перевірки
+                    </label>
+
                     <input
+                        id="scan-url"
                         type="text"
                         value={url}
                         onChange={event => setUrl(event.target.value)}
@@ -514,6 +796,7 @@ function Dashboard({
                         }}
                         placeholder="https://example.com"
                     />
+
 
                     <button
                         onClick={handleScan}
@@ -544,7 +827,7 @@ function Dashboard({
                     </div>
 
                     {result.riskScore !== null &&
-                    result.riskScore !== undefined ? (
+                        result.riskScore !== undefined ? (
                         <div className="risk-score">
 
                             <div>
@@ -581,150 +864,153 @@ function Dashboard({
                         <div className="unknown-result">
                             <strong>
                                 {result.status === "invalid"
-                                ? "Не вдалося знайти домен через DNS"
-                                : "Аналіз неповний — недостатньо даних для оцінки"}
+                                    ? "Не вдалося знайти домен через DNS"
+                                    : "Аналіз неповний — недостатньо даних для оцінки"}
                             </strong>
-                        <p>
-                            {result.dns?.error ||
-                            "Не вдалося отримати достатньо інформації для визначення рівня ризику."}
-                        </p>
+                            <p>
+                                {result.dns?.error ||
+                                    "Не вдалося отримати достатньо інформації для визначення рівня ризику."}
+                            </p>
                         </div>
                     )}
 
                     <RiskScoreBreakdown
                         breakdown={result.scoreBreakdown}
                     />
+                    <PageContentAnalysis
+                        pageContent={result.pageContent}
+                    />
 
                     {/* SSL Analysis */}
-<div className="analysis-panel">
+                    <div className="analysis-panel">
 
-    <div className="analysis-panel-heading">
-        <h3>SSL Certificate Analysis</h3>
-        <span>SSL CHECK</span>
-    </div>
+                        <div className="analysis-panel-heading">
+                            <h3>SSL Certificate Analysis</h3>
+                            <span>SSL CHECK</span>
+                        </div>
 
-    <strong
-        className="analysis-value"
-        style={{ color: getSslColor(result.ssl) }}
-    >
-        {getSslStatus(result.ssl)}
-    </strong>
+                        <strong
+                            className="analysis-value"
+                            style={{ color: getSslColor(result.ssl) }}
+                        >
+                            {getSslStatus(result.ssl)}
+                        </strong>
 
-    {result.ssl && (
-        <>
+                        {result.ssl && (
+                            <>
 
-            {result.ssl.issuer && (
-                <p>
-                    Видавець: {result.ssl.issuer}
-                </p>
-            )}
+                                {result.ssl.issuer && (
+                                    <p>
+                                        Видавець: {result.ssl.issuer}
+                                    </p>
+                                )}
 
-            {result.ssl.validTo && (
-                <p>
-                    Сертифікат дійсний до:{" "}
-                    {formatDate(result.ssl.validTo) ||
-                        result.ssl.validTo}
-                </p>
-            )}
+                                {result.ssl.validTo && (
+                                    <p>
+                                        Сертифікат дійсний до:{" "}
+                                        {formatDate(result.ssl.validTo) ||
+                                            result.ssl.validTo}
+                                    </p>
+                                )}
 
-            {result.ssl.daysRemaining !== undefined &&
-                result.ssl.daysRemaining !== null && (
-                    <p>
-                        {formatSslDaysRemaining(
-                            result.ssl.daysRemaining
+                                {result.ssl.daysRemaining !== undefined &&
+                                    result.ssl.daysRemaining !== null && (
+                                        <p>
+                                            {formatSslDaysRemaining(
+                                                result.ssl.daysRemaining
+                                            )}
+                                        </p>
+                                    )}
+
+                                {Array.isArray(result.ssl.reasons) &&
+                                    result.ssl.reasons.length > 0 && (
+                                        <p className="analysis-note">
+                                            {result.ssl.reasons.join(". ")}
+                                        </p>
+                                    )}
+
+                                {result.ssl.error && (
+                                    <p className="analysis-note">
+                                        {result.ssl.error}
+                                    </p>
+                                )}
+
+                            </>
                         )}
-                    </p>
-                )}
 
-            {Array.isArray(result.ssl.reasons) &&
-                result.ssl.reasons.length > 0 && (
-                    <p className="analysis-note">
-                        {result.ssl.reasons.join(". ")}
-                    </p>
-                )}
+                    </div>
 
-            {result.ssl.error && (
-                <p className="analysis-note">
-                    {result.ssl.error}
-                </p>
-            )}
+                    {/* Domain Analysis */}
+                    <div className="analysis-panel">
 
-        </>
-    )}
+                        <div className="analysis-panel-heading">
+                            <h3>Domain Analysis</h3>
+                            <span>DOMAIN CHECK</span>
+                        </div>
 
-</div>
+                        <strong
+                            className="analysis-value"
+                            style={{
+                                color: result.domain?.status === "checked"
+                                    ? "#22c55e"
+                                    : "#f59e0b"
+                            }}
+                        >
+                            {getDomainStatus(result.domain)}
+                        </strong>
 
-                   {/* Domain Analysis */}
-<div className="analysis-panel">
+                        {result.domain && (
+                            <>
 
-    <div className="analysis-panel-heading">
-        <h3>Domain Analysis</h3>
-        <span>DOMAIN CHECK</span>
-    </div>
+                                {result.domain.domain && (
+                                    <p>
+                                        Домен: {result.domain.domain}
+                                    </p>
+                                )}
 
-    <strong
-        className="analysis-value"
-        style={{
-            color: result.domain?.status === "checked"
-                ? "#22c55e"
-                : "#f59e0b"
-        }}
-    >
-        {getDomainStatus(result.domain)}
-    </strong>
+                                {result.domain.ageDays !== undefined &&
+                                    result.domain.ageDays !== null && (
+                                        <p>
+                                            Вік домену:{" "}
+                                            {formatDomainAge(result.domain.ageDays)}
+                                        </p>
+                                    )}
 
-    {result.domain && (
-        <>
+                                {(result.domain.registeredAt ||
+                                    result.domain.registrationDate) && (
+                                        <p>
+                                            Дата реєстрації:{" "}
+                                            {formatDate(
+                                                result.domain.registeredAt ||
+                                                result.domain.registrationDate
+                                            ) ||
+                                                result.domain.registeredAt ||
+                                                result.domain.registrationDate}
+                                        </p>
+                                    )}
 
-            {result.domain.domain && (
-                <p>
-                    Домен: {result.domain.domain}
-                </p>
-            )}
+                                {result.domain.registrar && (
+                                    <p>
+                                        Реєстратор: {result.domain.registrar}
+                                    </p>
+                                )}
 
-            {result.domain.ageDays !== undefined &&
-                result.domain.ageDays !== null && (
-                    <p>
-                        Вік домену:{" "}
-                        {formatDomainAge(result.domain.ageDays)}
-                    </p>
-                )}
+                                {result.domain.reason && (
+                                    <p className="analysis-note">
+                                        {result.domain.reason}
+                                    </p>
+                                )}
 
-            {(result.domain.registeredAt ||
-                result.domain.registrationDate) && (
-                    <p>
-                        Дата реєстрації:{" "}
-                        {formatDate(
-                            result.domain.registeredAt ||
-                            result.domain.registrationDate
-                        ) ||
-                            result.domain.registeredAt ||
-                            result.domain.registrationDate}
-                    </p>
-                )}
+                                {result.domain.error && (
+                                    <p className="analysis-note">
+                                        {result.domain.error}
+                                    </p>
+                                )}
 
-            {result.domain.registrar && (
-                <p>
-                    Реєстратор: {result.domain.registrar}
-                </p>
-            )}
+                            </>
+                        )}
 
-            {result.domain.reason && (
-                <p className="analysis-note">
-                    {result.domain.reason}
-                </p>
-            )}
-
-            {result.domain.error && (
-                <p className="analysis-note">
-                    {result.domain.error}
-                </p>
-            )}
-
-        </>
-    )}
-
-</div>
+                    </div>
 
                     {/* Domain Spoofing Analysis */}
                     <div className="analysis-panel">

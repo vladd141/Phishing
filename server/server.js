@@ -1,9 +1,12 @@
+require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
-
-require("dotenv").config();
+const { testGeminiConnection } = require("./services/geminiService");
+const cookieParser = require("cookie-parser");
+const authRoutes = require("./routes/authRoutes");
 
 const scanRoutes = require("./routes/scanRoutes");
 const pool = require("./config/db");
@@ -13,13 +16,14 @@ const PORT = process.env.PORT || 3000;
 
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
+
 app.use(helmet());
 
 app.use(cors({
     origin: CLIENT_URL,
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type"],
-    credentials: false
+    credentials: true
 }));
 
 const apiLimiter = rateLimit({
@@ -34,16 +38,30 @@ const apiLimiter = rateLimit({
 
 app.use("/api", apiLimiter);
 
-app.use(express.json({
-    limit: "10kb"
-}));
+app.use(express.json({ limit: "10kb" }));
+app.use(cookieParser());
 
+app.use("/api/auth", authRoutes);
 app.use("/api/scans", scanRoutes);
+
 
 app.get("/api/health", (req, res) => {
     res.json({
         message: "Phishing Detector API is running!"
     });
+});
+app.get("/api/gemini-test", async (req, res) => {
+    try {
+        const result = await testGeminiConnection();
+
+        res.json(result);
+
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
 });
 
 if (process.env.NODE_ENV !== "production") {

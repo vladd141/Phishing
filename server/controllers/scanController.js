@@ -5,8 +5,9 @@ const checkDomainAge = require("../services/domainChecker");
 const checkRedirects = require("../services/redirectChecker");
 const checkDomainSpoofing = require("../services/domainSpoofingChecker");
 const validateDomain = require("../services/domainValidator");
-
-// Сканування URL та збереження результату
+const { fetchPageContent } = require("../services/pageContentChecker");
+const { parseHtml } = require("../services/htmlParser");
+const { analyzePageContent } = require("../services/geminiService");
 
 async function scanUrl(req, res) {
     let client;
@@ -101,7 +102,64 @@ async function scanUrl(req, res) {
 
         // 8. Перевірка підміни домену.
         const spoofingInfo = checkDomainSpoofing(parsedUrl);
+        // 9. Незалежний аналіз HTML-вмісту сторінки через Gemini.
 
+let pageContentInfo = {
+    status: "unavailable",
+    riskScore: null,
+    riskLevel: null,
+    summary: null,
+    indicators: [],
+    error: null
+};
+
+if (dnsInfo.status === "valid") {
+    try {
+        console.log("========== PAGE CONTENT ANALYSIS ==========");
+
+        // Завантажуємо HTML сторінки.
+        const pageResponse = await fetchPageContent(normalizedUrl);
+
+        if (pageResponse.status !== "completed") {
+            throw new Error(
+                pageResponse.error || "Не вдалося завантажити HTML"
+            );
+        }
+
+        // Витягуємо структуровані дані з HTML.
+        const pageData = parseHtml(
+            pageResponse.html,
+            pageResponse.finalUrl
+        );
+
+        // Аналізуємо дані за допомогою Gemini.
+        pageContentInfo = await analyzePageContent(pageData);
+        
+        // Додаємо технічну інформацію про завантаження.
+        pageContentInfo.finalUrl = pageResponse.finalUrl;
+        pageContentInfo.redirectCount = pageResponse.redirectCount;
+        pageContentInfo.htmlSize = pageResponse.htmlSize;
+        pageContentInfo.duration = pageResponse.duration;
+
+    } catch (error) {
+        console.error(
+            "Page content analysis failed:",
+            error.message
+        );
+
+        pageContentInfo = {
+            status: "failed",
+            riskScore: null,
+            riskLevel: null,
+            summary: null,
+            indicators: [],
+            error: error.message
+        };
+    }
+}
+
+console.log("========== GEMINI RESULT ==========");
+console.log(JSON.stringify(pageContentInfo, null, 2));
         console.log("========== SSL CHECK ==========");
         console.log(JSON.stringify(sslInfo, null, 2));
 
@@ -321,7 +379,6 @@ const scoreBreakdown = {
 
             riskScore,
             status,
-
             scoreBreakdown,
 
             dns: dnsInfo,
@@ -329,6 +386,7 @@ const scoreBreakdown = {
             domain: domainInfo,
             redirect: redirectInfo,
             spoofing: spoofingInfo,
+            pageContent: pageContentInfo,
 
             features: allFeatures
         };
@@ -345,35 +403,41 @@ const scoreBreakdown = {
        const scanQuery = `
     INSERT INTO scans
     (
+        user_id,
         url,
         risk_score,
         status,
         ssl_info,
         domain_info,
         redirect_info,
-        spoofing_info
+        spoofing_info,
+        page_content_info
     )
     VALUES (
         $1,
         $2,
         $3,
-        $4::jsonb,
+        $4,
         $5::jsonb,
         $6::jsonb,
-        $7::jsonb
+        $7::jsonb,
+        $8::jsonb,
+        $9::jsonb
     )
     RETURNING id
 `;
 
         const scanResponse = await client.query(scanQuery, [
+            req.user.userId,
             result.url,
             result.riskScore,
             result.status,
             JSON.stringify(result.ssl),
             JSON.stringify(result.domain),
             JSON.stringify(result.redirect),
-            JSON.stringify(result.spoofing)
-        ]);
+            JSON.stringify(result.spoofing),
+            JSON.stringify(result.pageContent)
+]);
 
         const scanId = scanResponse.rows[0].id;
 
@@ -441,10 +505,13 @@ async function getScans(req, res) {
         const query = `
             SELECT id, url, risk_score, status, created_at
             FROM scans
+            WHERE user_id = $1
             ORDER BY created_at DESC
         `;
 
-        const result = await pool.query(query);
+        const result = await pool.query(query, [
+            req.user.userId
+        ]);
 
         res.status(200).json({
             message: "Історію сканувань успішно отримано",
@@ -474,7 +541,7 @@ async function getScanDetails(req, res) {
 
         // Отримуємо основну інформацію про сканування
         const scanQuery = `
-        SELECT
+    SELECT
         id,
         url,
         risk_score,
@@ -483,13 +550,16 @@ async function getScanDetails(req, res) {
         domain_info AS "domainInfo",
         redirect_info AS "redirectInfo",
         spoofing_info AS "spoofingInfo",
+        page_content_info AS "pageContentInfo",
         created_at
-        FROM scans
-        WHERE id = $1
-        `;
+    FROM scans
+    WHERE id = $1 AND user_id = $2
+`;
 
-        const scanResponse = await pool.query(scanQuery, [id]);
-
+const scanResponse = await pool.query(scanQuery, [
+    id,
+    req.user.userId
+]);
         // Перевіряємо, чи існує таке сканування
         if (scanResponse.rows.length === 0) {
             return res.status(404).json({
@@ -555,6 +625,7 @@ async function getScanStats(req, res) {
         )::float AS "averageRiskScore"
 
     FROM scans
+    WHERE user_id = $1
 `;
 
         const activityQuery = `
@@ -571,6 +642,7 @@ async function getScanStats(req, res) {
             LEFT JOIN scans
                 ON scans.created_at >= days.day
                 AND scans.created_at < days.day + INTERVAL '1 day'
+                AND scans.user_id = $1
 
             GROUP BY days.day
             ORDER BY days.day
@@ -580,17 +652,19 @@ async function getScanStats(req, res) {
         const riskyQuery = `
             SELECT id, url, risk_score, status, created_at
             FROM scans
+            WHERE user_id = $1
             ORDER BY risk_score DESC NULLS LAST, created_at DESC          
             LIMIT 5
+            
         `;
+        const userId = req.user.userId;
 
-        // Виконуємо три запити паралельно
         const [statsResult, activityResult, riskyResult] =
             await Promise.all([
-                pool.query(statsQuery),
-                pool.query(activityQuery),
-                pool.query(riskyQuery)
-            ]);
+            pool.query(statsQuery, [userId]),
+            pool.query(activityQuery, [userId]),
+            pool.query(riskyQuery, [userId])
+        ]);
 
         // 4. Повертаємо статистику
         res.status(200).json({
@@ -614,8 +688,21 @@ async function clearScanHistory(req, res) {
     try {
         await client.query("BEGIN");
 
-        await client.query("DELETE FROM scan_details");
-        await client.query("DELETE FROM scans");
+        // Видаляємо деталі тільки власних сканувань.
+        await client.query(`
+            DELETE FROM scan_details
+            WHERE scan_id IN (
+                SELECT id
+                FROM scans
+                WHERE user_id = $1
+            )
+        `, [req.user.userId]);
+
+        // Видаляємо тільки власні сканування.
+        await client.query(`
+            DELETE FROM scans
+            WHERE user_id = $1
+        `, [req.user.userId]);
 
         await client.query("COMMIT");
 

@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import apiFetch from "../services/api";
 
 function useScan() {
     const [url, setUrl] = useState("");
@@ -22,25 +23,15 @@ function useScan() {
         setLoading(true);
 
         try {
-            const response = await fetch("http://localhost:3000/api/scans", {
+            const data = await apiFetch("/scans", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
                 body: JSON.stringify({
                     url: trimmedUrl
                 })
             });
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Помилка сервера");
-            }
-
             setResult(data.result);
 
-            // Оновлюємо історію після успішного сканування
             setHistoryKey(prev => prev + 1);
 
         } catch (err) {

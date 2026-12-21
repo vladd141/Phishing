@@ -1,7 +1,8 @@
 
 import { useState, useEffect } from "react";
+import apiFetch from "../services/api";
 
-function ScanHistory({ onHistoryCleared = () => {} } = {}) {
+function ScanHistory({ onHistoryCleared = () => { } } = {}) {
     const [scans, setScans] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -10,21 +11,18 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
     const [selectedScan, setSelectedScan] = useState(null);
     const [detailsLoading, setDetailsLoading] = useState(false);
     const [detailsError, setDetailsError] = useState("");
+    const [searchQuery, setSearchQuery] = useState("");
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [sortOrder, setSortOrder] = useState("newest");
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 10;
 
     async function fetchScans() {
         try {
             setLoading(true);
             setError("");
 
-            const response = await fetch(
-                "http://localhost:3000/api/scans"
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Помилка отримання історії");
-            }
+            const data = await apiFetch("/scans");
 
             setScans(data.scans || []);
 
@@ -35,51 +33,35 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
         }
     }
     async function clearHistory() {
-    const confirmed = window.confirm(
-        "Ви впевнені, що хочете видалити всю історію сканувань? Цю дію неможливо скасувати."
-    );
+        const confirmed = window.confirm(
+            "Ви впевнені, що хочете видалити всю історію сканувань? Цю дію неможливо скасувати."
+        );
 
-    if (!confirmed) return;
+        if (!confirmed) return;
 
-    try {
-        setClearing(true);
-        setClearError("");
+        try {
+            setClearing(true);
+            setClearError("");
 
-        const response = await fetch(
-            "http://localhost:3000/api/scans",
-            {
+            await apiFetch("/scans", {
                 method: "DELETE"
-            }
-        );
+            });
 
-        const data = await response.json();
+            setScans([]);
+            setSelectedScan(null);
+            setDetailsError("");
+            setCurrentPage(1);
 
-        if (!response.ok) {
-            throw new Error(
-                data.message || "Не вдалося очистити історію"
+            onHistoryCleared();
+
+        } catch (error) {
+            setClearError(
+                error.message || "Не вдалося очистити історію"
             );
+        } finally {
+            setClearing(false);
         }
-
-        // Очищаємо історію локально.
-        setScans([]);
-
-        // Закриваємо відкриті деталі сканування.
-        setSelectedScan(null);
-
-        // Очищаємо помилки деталей.
-        setDetailsError("");
-
-        // Повідомляємо App.jsx про очищення.
-        onHistoryCleared();
-
-    } catch (error) {
-        setClearError(
-            error.message || "Не вдалося очистити історію"
-        );
-    } finally {
-        setClearing(false);
     }
-}
 
     async function fetchScanDetails(id) {
         try {
@@ -87,15 +69,7 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
             setDetailsError("");
             setSelectedScan(null);
 
-            const response = await fetch(
-                `http://localhost:3000/api/scans/${id}`
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Помилка отримання деталей");
-            }
+            const data = await apiFetch(`/scans/${id}`);
 
             setSelectedScan(data);
 
@@ -109,30 +83,75 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
     useEffect(() => {
         fetchScans();
     }, []);
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchQuery, statusFilter, sortOrder]);
+
+    const filteredScans = [...scans]
+        .filter(scan => {
+            const matchesSearch = scan.url
+                ?.toLowerCase()
+                .includes(searchQuery.trim().toLowerCase());
+
+            const matchesStatus =
+                statusFilter === "all" ||
+                scan.status === statusFilter;
+
+            return matchesSearch && matchesStatus;
+        })
+        .sort((a, b) => {
+            if (sortOrder === "newest") {
+                return new Date(b.created_at) - new Date(a.created_at);
+            }
+
+            if (sortOrder === "oldest") {
+                return new Date(a.created_at) - new Date(b.created_at);
+            }
+
+            if (sortOrder === "highest") {
+                return (b.risk_score ?? -1) - (a.risk_score ?? -1);
+            }
+
+            if (sortOrder === "lowest") {
+                return (a.risk_score ?? 101) - (b.risk_score ?? 101);
+            }
+
+            return 0;
+        });
+
+    // ПАГІНАЦІЯ
+    const totalPages = Math.ceil(filteredScans.length / itemsPerPage);
+
+    const startIndex = (currentPage - 1) * itemsPerPage;
+
+    const paginatedScans = filteredScans.slice(
+        startIndex,
+        startIndex + itemsPerPage
+    );
 
     function getStatusText(status) {
-    const statuses = {
-        safe: "Низький ризик",
-        suspicious: "Підозріле посилання",
-        dangerous: "Високий ризик",
-        unknown: "Невизначений результат",
-        invalid: "Недійсний домен"
-    };
+        const statuses = {
+            safe: "Низький ризик",
+            suspicious: "Підозріле посилання",
+            dangerous: "Високий ризик",
+            unknown: "Невизначений результат",
+            invalid: "Недійсний домен"
+        };
 
-    return statuses[status] || "Невідомий статус";
-}
+        return statuses[status] || "Невідомий статус";
+    }
 
     function getStatusColor(status) {
-    const colors = {
-        safe: "#22c55e",
-        suspicious: "#f59e0b",
-        dangerous: "#ef4444",
-        unknown: "#94a3b8",
-        invalid: "#ef4444"
-    };
+        const colors = {
+            safe: "#22c55e",
+            suspicious: "#f59e0b",
+            dangerous: "#ef4444",
+            unknown: "#94a3b8",
+            invalid: "#ef4444"
+        };
 
-    return colors[status] || "#94a3b8";
-}
+        return colors[status] || "#94a3b8";
+    }
 
     function getSslStatus(ssl) {
         if (!ssl) return "Інформація недоступна";
@@ -333,22 +352,98 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
         <section className="history-widget">
 
             <div className="history-widget-heading">
-    <h2>Історія сканувань</h2>
+                <h2>Історія сканувань</h2>
 
-<div className="history-actions">
-    <button
-        onClick={clearHistory}
-        disabled={loading || clearing || scans.length === 0}
-        className="history-clear-button"
-    >
-        {clearing ? "Очищення..." : "Очистити історію"}
-    </button>
-</div>
-</div>
+                <div className="history-actions">
+                    <button
+                        onClick={clearHistory}
+                        disabled={loading || clearing || scans.length === 0}
+                        className="history-clear-button"
+                    >
+                        {clearing ? "Очищення..." : "Очистити історію"}
+                    </button>
+                </div>
+            </div>
 
-{clearError && (
-    <p className="history-error">{clearError}</p>
-)}
+            {clearError && (
+                <p className="history-error">{clearError}</p>
+            )}
+
+            <div className="history-filters">
+                <div className="history-filter-group">
+                    <label htmlFor="history-search">
+                        Пошук в історії
+                    </label>
+
+                    <div className="history-search">
+                        <input
+                            id="history-search"
+                            type="text"
+                            placeholder="Пошук за URL..."
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                        />
+                    </div>
+                </div>
+
+                <div className="history-filter-group">
+                    <label htmlFor="history-status">
+                        Фільтр за статусом
+                    </label>
+
+                    <select
+                        id="history-status"
+                        value={statusFilter}
+                        onChange={e => setStatusFilter(e.target.value)}
+                    >
+                        <option value="all">Усі результати</option>
+                        <option value="safe">Низький ризик</option>
+                        <option value="suspicious">Підозрілі</option>
+                        <option value="dangerous">Високий ризик</option>
+                        <option value="unknown">Невизначені</option>
+                        <option value="invalid">Недійсний домен</option>
+                    </select>
+                </div>
+
+                <div className="history-filter-group">
+                    <label htmlFor="history-sort">
+                        Сортування
+                    </label>
+
+                    <select
+                        id="history-sort"
+                        value={sortOrder}
+                        onChange={e => setSortOrder(e.target.value)}
+                    >
+                        <option value="newest">Спочатку нові</option>
+                        <option value="oldest">Спочатку старі</option>
+                        <option value="highest">Найвищий ризик</option>
+                        <option value="lowest">Найнижчий ризик</option>
+                    </select>
+                </div>
+
+                <button
+                    type="button"
+                    className="history-reset-button"
+                    onClick={() => {
+                        setSearchQuery("");
+                        setStatusFilter("all");
+                        setSortOrder("newest");
+                    }}
+                    disabled={
+                        !searchQuery &&
+                        statusFilter === "all" &&
+                        sortOrder === "newest"
+                    }
+                >
+                    Скинути фільтри
+                </button>
+            </div>
+
+
+            <p className="history-results-count">
+                Знайдено сканувань: {filteredScans.length} із {scans.length}
+            </p>
 
             {loading && <p>Завантаження історії...</p>}
 
@@ -362,7 +457,7 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                 </p>
             )}
 
-            {!loading && !error && scans.length > 0 && (
+            {!loading && !error && scans.length > 0 && filteredScans.length > 0 && (
                 <div className="history-table-wrapper">
                     <table className="history-table">
                         <thead>
@@ -377,50 +472,81 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                         </thead>
 
                         <tbody>
-                            {scans.map((scan, index) => (
-        <tr key={scan.id}>
-            <td>{index + 1}</td>
+                            {paginatedScans.map((scan, index) => (
+                                <tr key={scan.id}>
+                                    <td>{startIndex + index + 1}</td>
+                                    <td className="history-url">
+                                        {scan.url}
+                                    </td>
 
-            <td className="history-url">
-                {scan.url}
-            </td>
+                                    <td>
+                                        {scan.risk_score !== null && scan.risk_score !== undefined
+                                            ? `${scan.risk_score}/100`
+                                            : "Не визначено"}
+                                    </td>
 
-            <td>
-                {scan.risk_score !== null && scan.risk_score !== undefined
-                    ? `${scan.risk_score}/100`
-                    : "Не визначено"}
-            </td>
+                                    <td>
+                                        <span
+                                            style={{
+                                                color: getStatusColor(scan.status),
+                                                fontWeight: "bold"
+                                            }}
+                                        >
+                                            {getStatusText(scan.status)}
+                                        </span>
+                                    </td>
 
-            <td>
-                <span
-                    style={{
-                        color: getStatusColor(scan.status),
-                        fontWeight: "bold"
-                    }}
-                >
-                    {getStatusText(scan.status)}
-                </span>
-            </td>
+                                    <td>
+                                        {new Date(scan.created_at).toLocaleString("uk-UA")}
+                                    </td>
 
-            <td>
-                {new Date(scan.created_at).toLocaleString("uk-UA")}
-            </td>
-
-            <td>
-                <button
-                    onClick={() => fetchScanDetails(scan.id)}
-                    className="history-details-button"
-                >
-                    Деталі
-                </button>
-            </td>
-        </tr>
-    ))}
-</tbody>
+                                    <td>
+                                        <button
+                                            onClick={() => fetchScanDetails(scan.id)}
+                                            className="history-details-button"
+                                        >
+                                            Деталі
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
                     </table>
                 </div>
             )}
+            {filteredScans.length > itemsPerPage && (
+                <div className="history-pagination">
 
+                    <button
+                        type="button"
+                        onClick={() => setCurrentPage(prev => prev - 1)}
+                        disabled={currentPage === 1}
+                    >
+                        ← Попередня
+                    </button>
+
+                    <span>
+                        Сторінка {currentPage} із {totalPages}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={() => setCurrentPage(prev => prev + 1)}
+                        disabled={currentPage === totalPages}
+                    >
+                        Наступна →
+                    </button>
+
+                </div>
+            )}
+            {!loading &&
+                !error &&
+                scans.length > 0 &&
+                filteredScans.length === 0 && (
+                    <p className="empty-message">
+                        За заданими параметрами сканувань не знайдено.
+                    </p>
+                )}
             {detailsLoading && (
                 <p className="history-loading">
                     Завантаження деталей сканування...
@@ -438,7 +564,7 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
 
                     <div className="history-details-heading">
                         <h2>
-                            Деталі сканування №{selectedScan.scan.id}
+                            Деталі сканування
                         </h2>
 
                         <button
@@ -458,11 +584,11 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                         <strong>Оцінка ризику:</strong>
                         <span>
                             {selectedScan.scan.risk_score !== null &&
-                            selectedScan.scan.risk_score !== undefined
-                            ? `${selectedScan.scan.risk_score}/100`
-                            : "Не визначено"}
-                            </span>                    
-                        </div>
+                                selectedScan.scan.risk_score !== undefined
+                                ? `${selectedScan.scan.risk_score}/100`
+                                : "Не визначено"}
+                        </span>
+                    </div>
 
                     <div className="history-detail-row">
                         <strong>Статус:</strong>
@@ -525,7 +651,7 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
 
                                 <strong>
                                     {domain?.status === "checked" &&
-                                    domain.ageDays != null
+                                        domain.ageDays != null
                                         ? `${domain.ageDays} днів`
                                         : getDomainStatus(domain)}
                                 </strong>
@@ -553,6 +679,7 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                         );
                     })()}
 
+
                     {/* Redirect Analysis */}
                     <RedirectDetails
                         redirect={
@@ -561,11 +688,112 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                         }
                     />
 
-                    {/* Виявлені ознаки */}
-                    <h3>Виявлені ознаки</h3>
+                    {/* AI Page Content Analysis */}
+                    {(() => {
+                        const pageContent =
+                            selectedScan.scan.pageContentInfo ??
+                            selectedScan.scan.page_content_info;
+
+                        const severityLabels = {
+                            critical: "Критичний",
+                            high: "Високий",
+                            medium: "Середній",
+                            low: "Низький"
+                        };
+
+                        return (
+                            <div className="history-analysis-panel">
+                                <h3>AI Page Content Analysis</h3>
+
+                                <p>Аналіз HTML-вмісту сторінки за допомогою Gemini</p>
+
+                                {!pageContent ? (
+                                    <p className="empty-message">
+                                        Результати AI-аналізу для цього сканування відсутні.
+                                    </p>
+                                ) : pageContent.status !== "completed" ? (
+                                    <div>
+                                        <strong style={{ color: "#f59e0b" }}>
+                                            AI-аналіз не завершено
+                                        </strong>
+                                        <p>
+                                            {pageContent.error ||
+                                                "Не вдалося отримати результат AI-аналізу."}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="history-detail-row">
+                                            <strong>Оцінка AI-ризику:</strong>
+                                            <strong>
+                                                {pageContent.riskScore}/100
+                                            </strong>
+                                        </div>
+
+                                        <div className="history-detail-row">
+                                            <strong>Рівень ризику:</strong>
+                                            <strong>
+                                                {pageContent.riskLevel}
+                                            </strong>
+                                        </div>
+
+                                        {pageContent.model && (
+                                            <p>
+                                                <strong>Модель:</strong>{" "}
+                                                {pageContent.model}
+                                            </p>
+                                        )}
+
+                                        <h4>Висновок AI-аналізу</h4>
+
+                                        <p>
+                                            {pageContent.summary ||
+                                                "Висновок відсутній."}
+                                        </p>
+
+                                        <h4>Виявлені AI-ознаки</h4>
+
+                                        {!Array.isArray(pageContent.indicators) ||
+                                            pageContent.indicators.length === 0 ? (
+                                            <p>
+                                                Підозрілих ознак не виявлено.
+                                            </p>
+                                        ) : (
+                                            <ul className="history-feature-list">
+                                                {pageContent.indicators.map(
+                                                    (indicator, index) => (
+                                                        <li key={index}>
+                                                            <strong>
+                                                                {indicator.title}
+                                                            </strong>
+
+                                                            <span>
+                                                                {" "}
+                                                                —{" "}
+                                                                {severityLabels[
+                                                                    indicator.severity
+                                                                ] || indicator.severity}
+                                                            </span>
+
+                                                            <p>
+                                                                {indicator.description}
+                                                            </p>
+                                                        </li>
+                                                    )
+                                                )}
+                                            </ul>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        );
+                    })()}
+
+                    <h3>Виявлені технічні ознаки</h3>
+
 
                     {!selectedScan.details ||
-                    selectedScan.details.length === 0 ? (
+                        selectedScan.details.length === 0 ? (
                         <p className="empty-message">
                             Під час аналізу підозрілих ознак не виявлено.
                         </p>
@@ -586,7 +814,6 @@ function ScanHistory({ onHistoryCleared = () => {} } = {}) {
                             ))}
                         </ul>
                     )}
-
                 </section>
             )}
 

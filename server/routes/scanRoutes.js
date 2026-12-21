@@ -1,6 +1,8 @@
 
 const express = require("express");
 const router = express.Router();
+const authenticateToken = require("../middleware/authMiddleware");
+router.use(authenticateToken);
 
 const { rateLimit } = require("express-rate-limit");
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import apiFetch from "../services/api";
 import {
     ScanSearch,
     ShieldCheck,
@@ -15,34 +16,24 @@ function Statistics() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        async function fetchStats() {
-            try {
-                setLoading(true);
-                setError("");
+    async function fetchStats() {
+        try {
+            setLoading(true);
+            setError("");
 
-                const response = await fetch(
-                    "http://localhost:3000/api/scans/stats"
-                );
+            const result = await apiFetch("/scans/stats");
 
-                const result = await response.json();
+            setData(result);
 
-                if (!response.ok) {
-                    throw new Error(
-                        result.message || "Не вдалося отримати статистику"
-                    );
-                }
-
-                setData(result);
-
-            } catch (err) {
-                setError(err.message);
-            } finally {
-                setLoading(false);
-            }
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
         }
+    }
 
-        fetchStats();
-    }, []);
+    fetchStats();
+}, []);
 
     if (loading) {
         return (

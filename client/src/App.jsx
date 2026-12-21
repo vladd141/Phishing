@@ -1,6 +1,9 @@
 
-import { useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, useLocation, Navigate } from "react-router-dom";
+import AuthRequiredPage from "./components/AuthRequiredPage";
+
+import { useAuth } from "./context/AuthContext";
 
 import useScan from "./hooks/useScan";
 
@@ -11,25 +14,33 @@ import Dashboard from "./pages/Dashboard";
 import HistoryPage from "./pages/History";
 import StatisticsPage from "./pages/Statistics";
 
+import LoginPage from "./pages/Login";
+import RegisterPage from "./pages/Register";
+
 import "./App.css";
 
 function App() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const routes = {
-        "/": "dashboard",
-        "/history": "history",
-        "/statistics": "statistics"
-    };
+    const { isAuthenticated, authLoading } = useAuth();
 
-    const activePage = routes[location.pathname] || "dashboard";
+    const [authMessage, setAuthMessage] = useState("");
 
-    useEffect(() => {
-        if (!routes[location.pathname]) {
-            navigate("/", { replace: true });
+    const handleNavigation = (path) => {
+        if (
+            !isAuthenticated &&
+            (path === "/history" || path === "/statistics")
+        ) {
+            setAuthMessage(
+                "Щоб переглядати цю сторінку, увійдіть у свій акаунт або зареєструйтеся."
+            );
+            return;
         }
-    }, [location.pathname, navigate]);
+
+        setAuthMessage("");
+        navigate(path);
+    };
 
     const {
         url,
@@ -42,19 +53,42 @@ function App() {
         handleHistoryCleared
     } = useScan();
 
+    const routes = {
+        "/": "dashboard",
+        "/history": "history",
+        "/statistics": "statistics"
+    };
+
+    const activePage = routes[location.pathname];
+
+    if (authLoading) {
+        return (
+            <div className="auth-loading-screen">
+                Завантаження...
+            </div>
+        );
+    }
+
+    if (location.pathname === "/login") {
+        return isAuthenticated
+            ? <Navigate to="/" replace />
+            : <LoginPage />;
+    }
+
+    if (location.pathname === "/register") {
+        return isAuthenticated
+            ? <Navigate to="/" replace />
+            : <RegisterPage />;
+    }
+
+    if (!activePage) {
+        return <Navigate to="/" replace />;
+    }
+
     const navigation = [
-        {
-            id: "dashboard",
-            label: "Головна"
-        },
-        {
-            id: "history",
-            label: "Історія сканувань"
-        },
-        {
-            id: "statistics",
-            label: "Статистика"
-        }
+        { id: "dashboard", label: "Головна" },
+        { id: "history", label: "Історія сканувань" },
+        { id: "statistics", label: "Статистика" }
     ];
 
     const pageTitle = navigation.find(
@@ -76,6 +110,24 @@ function App() {
                     pageTitle={pageTitle}
                 />
 
+                {authMessage && (
+                    <div className="auth-notice">
+                        <span>{authMessage}</span>
+
+                        <button onClick={() => setAuthMessage("")}>
+                            ✕
+                        </button>
+
+                        <button onClick={() => navigate("/login")}>
+                            Увійти
+                        </button>
+
+                        <button onClick={() => navigate("/register")}>
+                            Реєстрація
+                        </button>
+                    </div>
+                )}
+
                 {activePage === "dashboard" && (
                     <Dashboard
                         url={url}
@@ -86,21 +138,34 @@ function App() {
                         handleScan={handleScan}
                         historyKey={historyKey}
                         handleHistoryCleared={handleHistoryCleared}
-                        onNavigateHistory={() => navigate("/history")}
+                        onNavigateHistory={() => handleNavigation("/history")}
                     />
                 )}
 
                 {activePage === "history" && (
-                    <HistoryPage
-                        historyKey={historyKey}
-                        onHistoryCleared={handleHistoryCleared}
-                    />
-                )}
+    isAuthenticated ? (
+        <HistoryPage
+            historyKey={historyKey}
+            onHistoryCleared={handleHistoryCleared}
+        />
+    ) : (
+        <AuthRequiredPage
+            title="Історія сканувань"
+            description="Увійдіть або зареєструйтеся, щоб переглядати історію сканувань."
+        />
+    )
+)}
 
                 {activePage === "statistics" && (
-                    <StatisticsPage />
-                )}
-
+    isAuthenticated ? (
+        <StatisticsPage />
+    ) : (
+        <AuthRequiredPage
+            title="Статистика"
+            description="Увійдіть або зареєструйтеся, щоб переглядати статистику сканувань."
+        />
+    )
+)}
                 <footer className="footer">
                     Phishing Detector © 2026
                     <span>Web Security Platform</span>

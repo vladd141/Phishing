@@ -15,14 +15,13 @@ function getStatusText(status) {
     return statuses[status] || "Невідомий статус";
 }
 
-// Колір статусу ризику.
 function getStatusColor(status) {
     const colors = {
         safe: "#22c55e",
         suspicious: "#f59e0b",
         dangerous: "#ef4444",
         unknown: "#94a3b8",
-        invalid: "#ef4444"
+        invalid: "#b91c1c"
     };
 
     return colors[status] || "#94a3b8";

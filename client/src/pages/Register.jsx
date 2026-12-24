@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -37,13 +36,11 @@ function RegisterPage() {
         const trimmedUsername = username.trim();
         const normalizedEmail = email.trim();
 
-        // Перевірка імені користувача
         if (!trimmedUsername) {
             setError("Введіть ім'я користувача");
             return;
         }
 
-        // Перевірка email
         if (!normalizedEmail) {
             setError("Введіть email");
             return;
@@ -54,7 +51,6 @@ function RegisterPage() {
             return;
         }
 
-        // Перевірка довжини пароля
         if (password.length < 8) {
             setError("Пароль повинен містити щонайменше 8 символів");
             return;
@@ -65,19 +61,16 @@ function RegisterPage() {
             return;
         }
 
-        // Перевірка поширених паролів
         if (commonPasswords.includes(password.toLowerCase())) {
             setError("Цей пароль надто поширений. Оберіть інший");
             return;
         }
 
-        // Пароль не повинен збігатися з email
         if (password.toLowerCase() === normalizedEmail.toLowerCase()) {
             setError("Пароль не повинен збігатися з email");
             return;
         }
 
-        // Перевірка підтвердження пароля
         if (password !== confirmPassword) {
             setError("Паролі не збігаються");
             return;
@@ -111,8 +104,11 @@ function RegisterPage() {
                 </p>
 
                 <form onSubmit={handleSubmit}>
-                    <label>Ім'я користувача</label>
+                    <label htmlFor="register-username">
+                        Ім'я користувача
+                    </label>
                     <input
+                        id="register-username"
                         type="text"
                         value={username}
                         onChange={e => setUsername(e.target.value)}
@@ -121,8 +117,9 @@ function RegisterPage() {
                         required
                     />
 
-                    <label>Email</label>
+                    <label htmlFor="register-email">Email</label>
                     <input
+                        id="register-email"
                         type="email"
                         value={email}
                         onChange={e => setEmail(e.target.value)}
@@ -132,9 +129,10 @@ function RegisterPage() {
                         required
                     />
 
-                    <label>Пароль</label>
+                    <label htmlFor="register-password">Пароль</label>
                     <div className="password-input-wrapper">
                         <input
+                            id="register-password"
                             type={showPassword ? "text" : "password"}
                             value={password}
                             onChange={e => setPassword(e.target.value)}
@@ -150,6 +148,7 @@ function RegisterPage() {
                             className="password-toggle"
                             onClick={() => setShowPassword(!showPassword)}
                             aria-label={showPassword ? "Приховати пароль" : "Показати пароль"}
+                            aria-pressed={showPassword}
                         >
                             {showPassword
                                 ? <EyeOff size={19} />
@@ -158,9 +157,12 @@ function RegisterPage() {
                         </button>
                     </div>
 
-                    <label>Підтвердження пароля</label>
+                    <label htmlFor="register-confirm-password">
+                        Підтвердження пароля
+                    </label>
                     <div className="password-input-wrapper">
                         <input
+                            id="register-confirm-password"
                             type={showConfirmPassword ? "text" : "password"}
                             value={confirmPassword}
                             onChange={e => setConfirmPassword(e.target.value)}
@@ -175,6 +177,7 @@ function RegisterPage() {
                             className="password-toggle"
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                             aria-label={showConfirmPassword ? "Приховати пароль" : "Показати пароль"}
+                            aria-pressed={showConfirmPassword}
                         >
                             {showConfirmPassword
                                 ? <EyeOff size={19} />

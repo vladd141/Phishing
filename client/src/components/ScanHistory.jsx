@@ -147,7 +147,7 @@ function ScanHistory({ onHistoryCleared = () => { } } = {}) {
             suspicious: "#f59e0b",
             dangerous: "#ef4444",
             unknown: "#94a3b8",
-            invalid: "#ef4444"
+            invalid: "#f55959"
         };
 
         return colors[status] || "#94a3b8";

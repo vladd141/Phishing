@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -44,19 +43,22 @@ function LoginPage() {
                 </p>
 
                 <form onSubmit={handleSubmit}>
-                    <label>Email</label>
+                    <label htmlFor="login-email">Email</label>
                     <input
+                        id="login-email"
                         type="email"
                         value={email}
                         onChange={e => setEmail(e.target.value)}
                         placeholder="example@email.com"
+                        autoComplete="email"
                         required
                     />
 
-                    <label>Пароль</label>
+                    <label htmlFor="login-password">Пароль</label>
 
                     <div className="password-input-wrapper">
                         <input
+                            id="login-password"
                             type={showPassword ? "text" : "password"}
                             value={password}
                             onChange={e => setPassword(e.target.value)}
@@ -71,6 +73,7 @@ function LoginPage() {
                             onClick={() => setShowPassword(prev => !prev)}
                             title={showPassword ? "Приховати пароль" : "Показати пароль"}
                             aria-label={showPassword ? "Приховати пароль" : "Показати пароль"}
+                            aria-pressed={showPassword}
                         >
                             {showPassword ? (
                                 <EyeOff size={19} />
@@ -81,7 +84,9 @@ function LoginPage() {
                     </div>
 
                     {error && (
-                        <div className="auth-error">{error}</div>
+                        <div className="auth-error" role="alert">
+                            {error}
+                        </div>
                     )}
 
                     <button

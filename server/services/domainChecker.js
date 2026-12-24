@@ -5,12 +5,10 @@ const IANA_BOOTSTRAP_URL = "https://data.iana.org/rdap/dns.json";
 const REQUEST_TIMEOUT = 8000;
 const BOOTSTRAP_CACHE_TIME = 24 * 60 * 60 * 1000;
 
-// Кешуємо список RDAP-серверів IANA на 24 години.
 let bootstrapCache = null;
 let bootstrapCacheExpiresAt = 0;
 
 
-// Формуємо стандартний результат, якщо перевірка недоступна.
 function createResult(status, domain, reason) {
     return {
         status,
@@ -41,7 +39,6 @@ async function requestJson(url) {
                 "User-Agent": "PhishingDetector/1.0"
             },
 
-            // Не дозволяємо автоматичні перенаправлення.
             redirect: "error",
 
             signal: controller.signal
@@ -67,7 +64,6 @@ async function requestJson(url) {
 // Отримуємо список RDAP-серверів із IANA.
 async function getRdapBootstrap() {
 
-    // Перевіряємо, чи є актуальні дані в кеші.
     if (
         bootstrapCache &&
         Date.now() < bootstrapCacheExpiresAt
@@ -119,8 +115,6 @@ function findRdapServers(hostname, services) {
 
             const suffix = String(entry).toLowerCase();
 
-            // Перевіряємо, чи домен закінчується
-            // на відповідну доменну зону.
             const matches =
                 hostname === suffix ||
                 hostname.endsWith("." + suffix);
@@ -134,7 +128,6 @@ function findRdapServers(hostname, services) {
                 .filter(Boolean)
                 .length;
 
-            // Використовуємо найдовший збіг.
             if (labelCount > bestMatchLength) {
 
                 bestMatchLength = labelCount;
@@ -147,8 +140,6 @@ function findRdapServers(hostname, services) {
         }
     }
 
-    // Залишаємо лише HTTPS-сервери.
-    // Це дозволяє не передавати запити через незахищене HTTP.
     return [...new Set(matchedUrls)].filter(url => {
 
         try {
@@ -167,7 +158,6 @@ function findRdapServers(hostname, services) {
 }
 
 
-// Отримуємо дату реєстрації з відповіді RDAP.
 function getRegistrationDate(rdapData) {
 
     if (!Array.isArray(rdapData.events)) {
@@ -190,7 +180,6 @@ function getRegistrationDate(rdapData) {
 }
 
 
-// Розраховуємо додаткові бали ризику за віком домену.
 function calculateAgeRisk(ageDays) {
 
     if (ageDays < 30) {
@@ -209,7 +198,6 @@ function calculateAgeRisk(ageDays) {
 }
 
 
-// Основна функція перевірки віку домену.
 async function checkDomainAge(input) {
 
     try {
@@ -225,7 +213,6 @@ async function checkDomainAge(input) {
             );
         }
 
-        // Підтримуємо як повний URL, так і звичайний домен.
         const normalizedInput = input.trim();
 
         const parsedUrl = new URL(
@@ -238,11 +225,8 @@ async function checkDomainAge(input) {
             .toLowerCase()
             .replace(/\.$/, "");
 
-        // Визначаємо основний домен.
         const parsedHost = parse(hostname);
 
-        // IP-адреси та домени без реєстраційного домену
-        // не можна перевірити цим способом.
         if (
             parsedHost.isIp ||
             !parsedHost.domain
@@ -263,7 +247,6 @@ async function checkDomainAge(input) {
         // Отримуємо список RDAP-серверів.
         const bootstrap = await getRdapBootstrap();
 
-        // Знаходимо сервер, який обслуговує цей домен.
         const rdapServers = findRdapServers(
             hostname,
             bootstrap.services
@@ -317,7 +300,6 @@ async function checkDomainAge(input) {
                     continue;
                 }
 
-                // Отримуємо дату реєстрації.
                 const registrationDate = getRegistrationDate(data);
 
                 if (!registrationDate) {
@@ -343,18 +325,15 @@ async function checkDomainAge(input) {
                     continue;
                 }
 
-                // Розраховуємо вік домену в днях.
                 const ageDays = Math.floor(
                     (Date.now() - registeredAt.getTime()) /
                     (1000 * 60 * 60 * 24)
                 );
 
-                // Переводимо в роки.
                 const ageYears = Number(
                     (ageDays / 365.25).toFixed(2)
                 );
 
-                // Розраховуємо додатковий ризик.
                 const riskPoints = calculateAgeRisk(ageDays);
 
                 let reason = "Вік домену не створює додаткового ризику";

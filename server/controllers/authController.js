@@ -50,12 +50,10 @@ function setAuthCookie(res, token) {
 }
 
 
-// Реєстрація користувача.
 async function register(req, res) {
     try {
         const { username, email, password } = req.body;
 
-        // Перевіряємо типи отриманих даних
         if (
             typeof username !== "string" ||
             typeof email !== "string" ||
@@ -66,11 +64,9 @@ async function register(req, res) {
             });
         }
 
-        // Нормалізуємо username та email
         const normalizedUsername = username.trim();
         const normalizedEmail = email.trim().toLowerCase();
 
-        // Перевірка username
         if (
             normalizedUsername.length < 3 ||
             normalizedUsername.length > 30
@@ -86,7 +82,6 @@ async function register(req, res) {
             });
         }
 
-        // Перевірка email
         if (
             normalizedEmail.length > 254 ||
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
@@ -96,7 +91,6 @@ async function register(req, res) {
             });
         }
 
-        // Перевірка довжини пароля
         if (
             password.length < 8 ||
             Buffer.byteLength(password, "utf8") > 72
@@ -106,21 +100,18 @@ async function register(req, res) {
             });
         }
 
-        // Заборона поширених паролів
         if (COMMON_PASSWORDS.has(password.toLowerCase())) {
             return res.status(400).json({
                 message: "Цей пароль надто поширений. Оберіть інший"
             });
         }
 
-        // Пароль не повинен збігатися з email
         if (password.toLowerCase() === normalizedEmail) {
             return res.status(400).json({
                 message: "Пароль не повинен збігатися з email"
             });
         }
 
-        // Хешування пароля
         const passwordHash = await bcrypt.hash(password, 12);
 
         const query = `
@@ -161,7 +152,6 @@ async function register(req, res) {
 }
 
 
-// Вхід користувача.
 async function login(req, res) {
     try {
         const { email, password } = req.body;
@@ -227,7 +217,6 @@ async function login(req, res) {
     }
 }
 
-// Вихід користувача.
 function logout(req, res) {
     res.clearCookie(COOKIE_NAME, getCookieOptions());
 
@@ -236,7 +225,6 @@ function logout(req, res) {
     });
 }
 
-// Отримання інформації про поточного користувача.
 async function getCurrentUser(req, res) {
     try {
         const result = await pool.query(

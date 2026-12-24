@@ -33,7 +33,6 @@ const confusableCharacters = {
     "5": "s"
 };
 
-// Перетворює схожі символи на відповідні латинські.
 function createSkeleton(value) {
     return [...value.toLowerCase()]
         .map(character => confusableCharacters[character] || character)
@@ -41,8 +40,6 @@ function createSkeleton(value) {
 }
 
 // Відстань Дамерау — Левенштейна.
-// Враховує вставлення, видалення, заміну та перестановку
-// двох сусідніх символів.
 function calculateDistance(first, second) {
     const rows = first.length + 1;
     const columns = second.length + 1;
@@ -70,7 +67,6 @@ function calculateDistance(first, second) {
                 matrix[i - 1][j - 1] + cost
             );
 
-            // Перестановка двох сусідніх символів.
             if (
                 i > 1 &&
                 j > 1 &&
@@ -179,7 +175,6 @@ function checkDomainSpoofing(inputUrl) {
 
         const domainInfo = parse(asciiHostname);
 
-        // IP-адреси не перевіряємо на схожість із брендами.
         if (domainInfo.isIp || !domainInfo.domainWithoutSuffix) {
             return {
                 status: "not_applicable",
@@ -192,116 +187,106 @@ function checkDomainSpoofing(inputUrl) {
         const registeredDomain = domainInfo.domain;
         const domainLabel = domainInfo.domainWithoutSuffix;
 
-        // Отримуємо Unicode-представлення домену.
         const unicodeHostname = domainToUnicode(asciiHostname);
         const unicodeLabel = domainToUnicode(domainLabel);
 
-        // Нормалізуємо символи для пошуку підмін.
         const skeleton = createSkeleton(unicodeLabel);
 
         const hasUnicodeCharacters = /[^\x00-\x7F]/.test(unicodeLabel);
 
         let bestMatch = null;
 
-for (const brand of protectedBrands) {
-    const isOfficialDomain = brand.domains.includes(registeredDomain);
+        for (const brand of protectedBrands) {
+            const isOfficialDomain = brand.domains.includes(registeredDomain);
 
-    // Офіційний домен бренду не вважаємо підозрілим.
-    if (isOfficialDomain) {
-        continue;
-    }
+            if (isOfficialDomain) {
+                continue;
+            }
 
-    const brandLabel = createSkeleton(brand.label);
+            const brandLabel = createSkeleton(brand.label);
 
-    // Перевірка 1: Unicode / homoglyph.
-    if (
-        skeleton === brandLabel &&
-        unicodeLabel !== brand.label
-    ) {
-        bestMatch = {
-            brand,
-            matchType: hasUnicodeCharacters
-                ? "homoglyph"
-                : "lookalike_character",
-            distance: 0,
-            similarity: 100,
-            riskPoints: hasUnicodeCharacters ? 35 : 25
-        };
+            if (
+                skeleton === brandLabel &&
+                unicodeLabel !== brand.label
+            ) {
+                bestMatch = {
+                    brand,
+                    matchType: hasUnicodeCharacters
+                        ? "homoglyph"
+                        : "lookalike_character",
+                    distance: 0,
+                    similarity: 100,
+                    riskPoints: hasUnicodeCharacters ? 35 : 25
+                };
 
-        break;
-    }
+                break;
+            }
 
-    // Перевірка 2: точна назва бренду, але інший домен.
-    if (skeleton === brandLabel) {
-        bestMatch = {
-            brand,
-            matchType: "different_tld",
-            distance: 0,
-            similarity: 100,
-            riskPoints: 25
-        };
+            if (skeleton === brandLabel) {
+                bestMatch = {
+                    brand,
+                    matchType: "different_tld",
+                    distance: 0,
+                    similarity: 100,
+                    riskPoints: 25
+                };
 
-        break;
-    }
+                break;
+            }
 
-    // Перевірка 3: назва бренду є окремою частиною домену.
-    // Наприклад: paypal-login-security.com
-    const domainParts = skeleton.split("-");
+            const domainParts = skeleton.split("-");
 
-    if (domainParts.includes(brandLabel)) {
-        const candidate = {
-            brand,
-            matchType: "brand_in_domain",
-            distance: 0,
-            similarity: 100,
-            riskPoints: 25
-        };
+            if (domainParts.includes(brandLabel)) {
+                const candidate = {
+                    brand,
+                    matchType: "brand_in_domain",
+                    distance: 0,
+                    similarity: 100,
+                    riskPoints: 25
+                };
 
-        if (
-            !bestMatch ||
-            candidate.similarity > (bestMatch.similarity ?? 0)
-        ) {
-            bestMatch = candidate;
+                if (
+                    !bestMatch ||
+                    candidate.similarity > (bestMatch.similarity ?? 0)
+                ) {
+                    bestMatch = candidate;
+                }
+
+                continue;
+            }
+
+            const distance = calculateDistance(skeleton, brandLabel);
+            const similarity = calculateSimilarity(skeleton, brandLabel);
+
+            const maxDistance =
+                brandLabel.length >= 12 ? 3 :
+                    brandLabel.length >= 8 ? 2 : 1;
+
+            if (
+                distance > 0 &&
+                distance <= maxDistance &&
+                similarity >= 85
+            ) {
+                const candidate = {
+                    brand,
+                    matchType: "typosquatting",
+                    distance,
+                    similarity,
+                    riskPoints: distance === 1 ? 20 : 25
+                };
+
+                if (
+                    !bestMatch ||
+                    candidate.similarity > (bestMatch.similarity ?? 0) ||
+                    (
+                        candidate.similarity === bestMatch.similarity &&
+                        candidate.riskPoints > bestMatch.riskPoints
+                    )
+                ) {
+                    bestMatch = candidate;
+                }
+            }
         }
-
-        continue;
-    }
-
-    // Перевірка 4: схожість написання (typosquatting).
-    const distance = calculateDistance(skeleton, brandLabel);
-    const similarity = calculateSimilarity(skeleton, brandLabel);
-
-    // Для довших назв допускаємо трохи більше відмінностей.
-    const maxDistance =
-        brandLabel.length >= 12 ? 3 :
-        brandLabel.length >= 8 ? 2 : 1;
-
-    // Відсіюємо слабкі збіги за відсотком схожості.
-    if (
-        distance > 0 &&
-        distance <= maxDistance &&
-        similarity >= 85
-    ) {
-        const candidate = {
-            brand,
-            matchType: "typosquatting",
-            distance,
-            similarity,
-            riskPoints: distance === 1 ? 20 : 25
-        };
-
-        if (
-            !bestMatch ||
-            candidate.similarity > (bestMatch.similarity ?? 0) ||
-            (
-                candidate.similarity === bestMatch.similarity &&
-                candidate.riskPoints > bestMatch.riskPoints
-            )
-        ) {
-            bestMatch = candidate;
-        }
-    }
-}
 
         if (!bestMatch) {
             return {
@@ -329,7 +314,7 @@ for (const brand of protectedBrands) {
             typosquatting:
                 "Виявлено підозрілу схожість написання домену з назвою відомого бренду",
             brand_in_domain:
-            "Назву відомого бренду виявлено всередині складеного доменного імені",
+                "Назву відомого бренду виявлено всередині складеного доменного імені",
         };
 
         return {

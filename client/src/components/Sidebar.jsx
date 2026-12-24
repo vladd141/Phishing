@@ -2,7 +2,8 @@
 import {
     LayoutDashboard,
     History,
-    ChartNoAxesCombined
+    ChartNoAxesCombined,
+    ShieldCheck
 } from "lucide-react";
 
 function Sidebar({ activePage, navigate }) {
@@ -32,7 +33,7 @@ function Sidebar({ activePage, navigate }) {
 
             <div className="brand">
                 <div className="brand-icon">
-                    <span>⌑</span>
+                    <ShieldCheck size={27} strokeWidth={2} />
                 </div>
 
                 <div>

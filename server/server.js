@@ -27,7 +27,7 @@ app.use(cors({
 }));
 
 const apiLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000,
+    windowMs: 5 * 60 * 1000,
     limit: 200,
     standardHeaders: true,
     legacyHeaders: false,

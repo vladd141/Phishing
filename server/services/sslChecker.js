@@ -6,11 +6,6 @@ const {
     resolvePublicAddress
 } = require("./ipSecurity");
 
-
-// =====================================================
-// 1. ФОРМУВАННЯ РЕЗУЛЬТАТУ ПОМИЛКИ
-// =====================================================
-
 function createErrorResult(message) {
     return {
         checked: true,
@@ -22,10 +17,6 @@ function createErrorResult(message) {
 }
 
 
-// =====================================================
-// 2. ПЕРЕВІРКА SSL/TLS-СЕРТИФІКАТА
-// =====================================================
-
 async function checkSslCertificate(inputUrl) {
 
     try {
@@ -33,7 +24,6 @@ async function checkSslCertificate(inputUrl) {
             ? inputUrl
             : new URL(inputUrl);
 
-        // SSL актуальний лише для HTTPS.
         if (url.protocol !== "https:") {
             return {
                 checked: false,
@@ -56,19 +46,16 @@ async function checkSslCertificate(inputUrl) {
             );
         }
 
-        // Отримуємо перевірену публічну IP-адресу.
         const serverAddress = await resolvePublicAddress(
             hostname
         );
 
-        // Встановлюємо TLS-з'єднання.
         return await new Promise(resolve => {
 
             let finished = false;
             let socket;
             let timer;
 
-            // Завершення перевірки.
             function finish(result) {
 
                 if (finished) {
@@ -88,21 +75,15 @@ async function checkSslCertificate(inputUrl) {
 
             try {
 
-                // Створюємо TLS-з'єднання
-                // без повторного DNS-запиту.
                 socket = tls.connect(
                     {
                         host: serverAddress.address,
                         port,
 
-                        // Перевіряємо сертифікат
-                        // саме для початкового домену.
                         servername: net.isIP(hostname)
                             ? undefined
                             : hostname,
 
-                        // Дозволяємо отримати сертифікат,
-                        // навіть якщо він недійсний.
                         rejectUnauthorized: false
                     },
 
@@ -134,7 +115,6 @@ async function checkSslCertificate(inputUrl) {
                             certificate.valid_to
                         ).getTime();
 
-                        // Перевіряємо відповідність домену.
                         const identityError =
                             tls.checkServerIdentity(
                                 hostname,
@@ -143,26 +123,21 @@ async function checkSslCertificate(inputUrl) {
 
                         const reasons = [];
 
-                        // Перевірка довіри до сертифіката.
                         if (!socket.authorized) {
                             reasons.push(
-                                `Помилка перевірки сертифіката: ${
-                                    socket.authorizationError ||
-                                    "невідома причина"
+                                `Помилка перевірки сертифіката: ${socket.authorizationError ||
+                                "невідома причина"
                                 }`
                             );
                         }
 
-                        // Перевірка доменного імені.
                         if (identityError) {
                             reasons.push(
-                                `Сертифікат не відповідає домену: ${
-                                    identityError.message
+                                `Сертифікат не відповідає домену: ${identityError.message
                                 }`
                             );
                         }
 
-                        // Перевірка строку дії.
                         if (
                             !Number.isFinite(validFrom) ||
                             !Number.isFinite(validTo)
@@ -187,7 +162,6 @@ async function checkSslCertificate(inputUrl) {
 
                         const valid = reasons.length === 0;
 
-                        // Повертаємо результат перевірки.
                         finish({
 
                             checked: true,
@@ -238,7 +212,6 @@ async function checkSslCertificate(inputUrl) {
                     }
                 );
 
-                // Абсолютний таймаут TLS-перевірки.
                 timer = setTimeout(() => {
 
                     finish(
@@ -249,7 +222,6 @@ async function checkSslCertificate(inputUrl) {
 
                 }, 7000);
 
-                // Обробка помилок з'єднання.
                 socket.on("error", error => {
 
                     finish(
@@ -273,8 +245,5 @@ async function checkSslCertificate(inputUrl) {
 }
 
 
-// =====================================================
-// 3. ЕКСПОРТ
-// =====================================================
 
 module.exports = checkSslCertificate;

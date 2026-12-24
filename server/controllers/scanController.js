@@ -16,7 +16,6 @@ async function scanUrl(req, res) {
     try {
         const { url } = req.body;
 
-        // 1. Перевіряємо, чи передано URL.
         if (!url || typeof url !== "string") {
             return res.status(400).json({
                 message: "Необхідно вказати URL"
@@ -25,7 +24,6 @@ async function scanUrl(req, res) {
 
         const normalizedUrl = url.trim();
 
-        // 2. Перевіряємо формат URL.
         let parsedUrl;
 
         try {
@@ -36,7 +34,6 @@ async function scanUrl(req, res) {
             });
         }
 
-        // 3. Дозволяємо тільки HTTP та HTTPS.
         if (
             parsedUrl.protocol !== "http:" &&
             parsedUrl.protocol !== "https:"
@@ -46,28 +43,24 @@ async function scanUrl(req, res) {
             });
         }
 
-        // 4. Забороняємо URL з логіном або паролем.
         if (parsedUrl.username || parsedUrl.password) {
             return res.status(400).json({
                 message: "URL не повинен містити облікові дані"
             });
         }
 
-        
-        // 5. Перевіряємо, чи існує домен через DNS.
+
         const dnsInfo = await validateDomain(parsedUrl.hostname);
 
         console.log("========== DNS CHECK ==========");
         console.log(JSON.stringify(dnsInfo, null, 2));
 
-        // 6. Виконуємо базовий аналіз URL.
         const analyzedResult = analyzeUrl(normalizedUrl);
 
         let sslInfo;
         let domainInfo;
         let redirectInfo;
 
-        // 7. Якщо домен існує, запускаємо інші перевірки.
         if (dnsInfo.status === "valid") {
             sslInfo = await checkSslCertificate(parsedUrl);
 
@@ -75,8 +68,6 @@ async function scanUrl(req, res) {
 
             redirectInfo = await checkRedirects(parsedUrl);
         } else {
-            // Якщо DNS не підтвердив домен,
-            // не запускаємо мережеві перевірки.
             sslInfo = {
                 status: "unavailable",
                 valid: null,
@@ -100,66 +91,60 @@ async function scanUrl(req, res) {
             };
         }
 
-        // 8. Перевірка підміни домену.
         const spoofingInfo = checkDomainSpoofing(parsedUrl);
-        // 9. Незалежний аналіз HTML-вмісту сторінки через Gemini.
 
-let pageContentInfo = {
-    status: "unavailable",
-    riskScore: null,
-    riskLevel: null,
-    summary: null,
-    indicators: [],
-    error: null
-};
-
-if (dnsInfo.status === "valid") {
-    try {
-        console.log("========== PAGE CONTENT ANALYSIS ==========");
-
-        // Завантажуємо HTML сторінки.
-        const pageResponse = await fetchPageContent(normalizedUrl);
-
-        if (pageResponse.status !== "completed") {
-            throw new Error(
-                pageResponse.error || "Не вдалося завантажити HTML"
-            );
-        }
-
-        // Витягуємо структуровані дані з HTML.
-        const pageData = parseHtml(
-            pageResponse.html,
-            pageResponse.finalUrl
-        );
-
-        // Аналізуємо дані за допомогою Gemini.
-        pageContentInfo = await analyzePageContent(pageData);
-        
-        // Додаємо технічну інформацію про завантаження.
-        pageContentInfo.finalUrl = pageResponse.finalUrl;
-        pageContentInfo.redirectCount = pageResponse.redirectCount;
-        pageContentInfo.htmlSize = pageResponse.htmlSize;
-        pageContentInfo.duration = pageResponse.duration;
-
-    } catch (error) {
-        console.error(
-            "Page content analysis failed:",
-            error.message
-        );
-
-        pageContentInfo = {
-            status: "failed",
+        let pageContentInfo = {
+            status: "unavailable",
             riskScore: null,
             riskLevel: null,
             summary: null,
             indicators: [],
-            error: error.message
+            error: null
         };
-    }
-}
 
-console.log("========== GEMINI RESULT ==========");
-console.log(JSON.stringify(pageContentInfo, null, 2));
+        if (dnsInfo.status === "valid") {
+            try {
+                console.log("========== PAGE CONTENT ANALYSIS ==========");
+
+                const pageResponse = await fetchPageContent(normalizedUrl);
+
+                if (pageResponse.status !== "completed") {
+                    throw new Error(
+                        pageResponse.error || "Не вдалося завантажити HTML"
+                    );
+                }
+
+                const pageData = parseHtml(
+                    pageResponse.html,
+                    pageResponse.finalUrl
+                );
+
+                pageContentInfo = await analyzePageContent(pageData);
+
+                pageContentInfo.finalUrl = pageResponse.finalUrl;
+                pageContentInfo.redirectCount = pageResponse.redirectCount;
+                pageContentInfo.htmlSize = pageResponse.htmlSize;
+                pageContentInfo.duration = pageResponse.duration;
+
+            } catch (error) {
+                console.error(
+                    "Page content analysis failed:",
+                    error.message
+                );
+
+                pageContentInfo = {
+                    status: "failed",
+                    riskScore: null,
+                    riskLevel: null,
+                    summary: null,
+                    indicators: [],
+                    error: error.message
+                };
+            }
+        }
+
+        console.log("========== GEMINI RESULT ==========");
+        console.log(JSON.stringify(pageContentInfo, null, 2));
         console.log("========== SSL CHECK ==========");
         console.log(JSON.stringify(sslInfo, null, 2));
 
@@ -172,115 +157,105 @@ console.log(JSON.stringify(pageContentInfo, null, 2));
         console.log("========== DOMAIN SPOOFING CHECK ==========");
         console.log(JSON.stringify(spoofingInfo, null, 2));
 
-        
-                
-// 9. Формуємо додаткові ознаки та обмежуємо бали кожного модуля.
-const additionalFeatures = [];
 
-// SSL Analysis — максимум 10 балів
-if (sslInfo.status === "invalid") {
-    additionalFeatures.push({
-        feature: "Invalid SSL certificate",
-        category: "SSL Analysis",
-        detected: true,
-        riskPoints: 10,
-        description:
-            "Виявлено проблему із SSL-сертифікатом: " +
-            (sslInfo.reasons || []).join("; ")
-    });
-}
 
-// Domain Age Analysis — максимум 10 балів
-if (
-    domainInfo.status === "checked" &&
-    Number(domainInfo.riskPoints) > 0
-) {
-    const domainAgePoints = Math.min(
-        Math.max(Number(domainInfo.riskPoints) || 0, 0),
-        10
-    );
+        const additionalFeatures = [];
 
-    if (domainAgePoints > 0) {
-        additionalFeatures.push({
-            feature: "Newly registered domain",
-            category: "Domain Age",
-            detected: true,
-            riskPoints: domainAgePoints,
-            description:
-                `Домен ${domainInfo.domain} зареєстрований ` +
-                `${domainInfo.ageDays} днів тому`
-        });
-    }
-}
+        if (sslInfo.status === "invalid") {
+            additionalFeatures.push({
+                feature: "Invalid SSL certificate",
+                category: "SSL Analysis",
+                detected: true,
+                riskPoints: 10,
+                description:
+                    "Виявлено проблему із SSL-сертифікатом: " +
+                    (sslInfo.reasons || []).join("; ")
+            });
+        }
 
-// Redirect Analysis — максимум 10 балів
-if (
-    redirectInfo.status === "completed" &&
-    redirectInfo.domainChanged
-) {
-    additionalFeatures.push({
-        feature: "Cross-domain redirect",
-        category: "Redirect Analysis",
-        detected: true,
-        riskPoints: 10,
-        description:
-            `Виявлено перенаправлення на інший основний домен. ` +
-            `Кількість перенаправлень: ${redirectInfo.redirectCount}. ` +
-            `Кінцева адреса: ${redirectInfo.finalUrl}`
-    });
-}
+        if (
+            domainInfo.status === "checked" &&
+            Number(domainInfo.riskPoints) > 0
+        ) {
+            const domainAgePoints = Math.min(
+                Math.max(Number(domainInfo.riskPoints) || 0, 0),
+                10
+            );
 
-// Domain Spoofing Analysis — максимум 20 балів
-    if (
-    spoofingInfo.status === "checked" &&
-    spoofingInfo.detected
-    ) {
-    const spoofingPoints = Math.min(
-        Math.max(Number(spoofingInfo.riskPoints) || 0, 0),
-        20
-    );
+            if (domainAgePoints > 0) {
+                additionalFeatures.push({
+                    feature: "Newly registered domain",
+                    category: "Domain Age",
+                    detected: true,
+                    riskPoints: domainAgePoints,
+                    description:
+                        `Домен ${domainInfo.domain} зареєстрований ` +
+                        `${domainInfo.ageDays} днів тому`
+                });
+            }
+        }
 
-    if (spoofingPoints > 0) {
-        additionalFeatures.push({
-            feature: "Domain Spoofing",
-            category: "Domain Spoofing",
-            detected: true,
-            riskPoints: spoofingPoints,
-            description:
-                `${spoofingInfo.reason}. ` +
-                `Виявлено схожість із брендом: ${spoofingInfo.matchedBrand}. ` +
-                `Перевірений домен: ${spoofingInfo.registeredDomain}`
-        });
-    }
-}
+        if (
+            redirectInfo.status === "completed" &&
+            redirectInfo.domainChanged
+        ) {
+            additionalFeatures.push({
+                feature: "Cross-domain redirect",
+                category: "Redirect Analysis",
+                detected: true,
+                riskPoints: 10,
+                description:
+                    `Виявлено перенаправлення на інший основний домен. ` +
+                    `Кількість перенаправлень: ${redirectInfo.redirectCount}. ` +
+                    `Кінцева адреса: ${redirectInfo.finalUrl}`
+            });
+        }
 
-// 10. Об'єднуємо всі виявлені ознаки.
-    const allFeatures = [
-    ...analyzedResult.features,
-    ...additionalFeatures
-];
+        if (
+            spoofingInfo.status === "checked" &&
+            spoofingInfo.detected
+        ) {
+            const spoofingPoints = Math.min(
+                Math.max(Number(spoofingInfo.riskPoints) || 0, 0),
+                20
+            );
 
-// 11. Розраховуємо загальний Risk Score.
+            if (spoofingPoints > 0) {
+                additionalFeatures.push({
+                    feature: "Domain Spoofing",
+                    category: "Domain Spoofing",
+                    detected: true,
+                    riskPoints: spoofingPoints,
+                    description:
+                        `${spoofingInfo.reason}. ` +
+                        `Виявлено схожість із брендом: ${spoofingInfo.matchedBrand}. ` +
+                        `Перевірений домен: ${spoofingInfo.registeredDomain}`
+                });
+            }
+        }
 
-// URL Analysis — максимум 50 балів.
-    const baseRisk = Math.min(
-    Math.max(Number(analyzedResult.riskScore) || 0, 0),
-    50
-);
+        const allFeatures = [
+            ...analyzedResult.features,
+            ...additionalFeatures
+        ];
 
-// Додаткові модулі вже мають власні обмеження.
-    const additionalRisk = additionalFeatures.reduce(
-    (total, feature) =>
-        total + (Number(feature.riskPoints) || 0),
-    0
-);
+
+        const baseRisk = Math.min(
+            Math.max(Number(analyzedResult.riskScore) || 0, 0),
+            50
+        );
+
+        const additionalRisk = additionalFeatures.reduce(
+            (total, feature) =>
+                total + (Number(feature.riskPoints) || 0),
+            0
+        );
 
         const calculatedRisk = Math.min(
             baseRisk + additionalRisk,
             100
-);
+        );
 
-        // 12. Перевіряємо кількість успішних перевірок.
         const completedChecks = [
             sslInfo.status === "valid" ||
             sslInfo.status === "invalid",
@@ -290,7 +265,6 @@ if (
             redirectInfo.status === "completed"
         ].filter(Boolean).length;
 
-        // 13. Визначаємо статус і загальну оцінку.
         let status;
         let riskScore;
 
@@ -316,64 +290,63 @@ if (
                 status = "safe";
             }
         }
-        
-const scoreBreakdown = {
-    finalScore: riskScore,
 
-    categories: {
-        urlAnalysis: {
-            name: "URL Analysis",
-            score: baseRisk,
-            maxScore: 50
-        },
-        domainSpoofing: {
-            name: "Domain Spoofing",
-            score: additionalFeatures
-                .filter(f => f.category === "Domain Spoofing")
-                .reduce((sum, f) => sum + f.riskPoints, 0),
-            maxScore: 20
-        },
-        domainAge: {
-            name: "Domain Age",
-            score: additionalFeatures
-                .filter(f => f.category === "Domain Age")
-                .reduce((sum, f) => sum + f.riskPoints, 0),
-            maxScore: 10
-        },
-        redirectAnalysis: {
-            name: "Redirect Analysis",
-            score: additionalFeatures
-                .filter(f => f.category === "Redirect Analysis")
-                .reduce((sum, f) => sum + f.riskPoints, 0),
-            maxScore: 10
-        },
-        sslAnalysis: {
-            name: "SSL Analysis",
-            score: additionalFeatures
-                .filter(f => f.category === "SSL Analysis")
-                .reduce((sum, f) => sum + f.riskPoints, 0),
-            maxScore: 10
-        }
-    },
+        const scoreBreakdown = {
+            finalScore: riskScore,
 
-    items: [
-        ...analyzedResult.features.map(feature => ({
-            name: feature.feature,
-            category: "URL Analysis",
-            points: Number(feature.riskPoints) || 0,
-            description: feature.description
-        })),
+            categories: {
+                urlAnalysis: {
+                    name: "URL Analysis",
+                    score: baseRisk,
+                    maxScore: 50
+                },
+                domainSpoofing: {
+                    name: "Domain Spoofing",
+                    score: additionalFeatures
+                        .filter(f => f.category === "Domain Spoofing")
+                        .reduce((sum, f) => sum + f.riskPoints, 0),
+                    maxScore: 20
+                },
+                domainAge: {
+                    name: "Domain Age",
+                    score: additionalFeatures
+                        .filter(f => f.category === "Domain Age")
+                        .reduce((sum, f) => sum + f.riskPoints, 0),
+                    maxScore: 10
+                },
+                redirectAnalysis: {
+                    name: "Redirect Analysis",
+                    score: additionalFeatures
+                        .filter(f => f.category === "Redirect Analysis")
+                        .reduce((sum, f) => sum + f.riskPoints, 0),
+                    maxScore: 10
+                },
+                sslAnalysis: {
+                    name: "SSL Analysis",
+                    score: additionalFeatures
+                        .filter(f => f.category === "SSL Analysis")
+                        .reduce((sum, f) => sum + f.riskPoints, 0),
+                    maxScore: 10
+                }
+            },
 
-        ...additionalFeatures.map(feature => ({
-            name: feature.feature,
-            category: feature.category,
-            points: Number(feature.riskPoints) || 0,
-            description: feature.description
-        }))
-    ].filter(item => item.points > 0)
-};
+            items: [
+                ...analyzedResult.features.map(feature => ({
+                    name: feature.feature,
+                    category: "URL Analysis",
+                    points: Number(feature.riskPoints) || 0,
+                    description: feature.description
+                })),
 
-        // 15. Формуємо загальний результат.
+                ...additionalFeatures.map(feature => ({
+                    name: feature.feature,
+                    category: feature.category,
+                    points: Number(feature.riskPoints) || 0,
+                    description: feature.description
+                }))
+            ].filter(item => item.points > 0)
+        };
+
         const result = {
             ...analyzedResult,
 
@@ -392,15 +365,12 @@ const scoreBreakdown = {
         };
 
 
-        // 14. Підключаємося до PostgreSQL.
         client = await pool.connect();
 
-        // 15. Починаємо транзакцію.
         await client.query("BEGIN");
         transactionStarted = true;
 
-        // 16. Зберігаємо результат сканування.
-       const scanQuery = `
+        const scanQuery = `
     INSERT INTO scans
     (
         user_id,
@@ -437,11 +407,10 @@ const scoreBreakdown = {
             JSON.stringify(result.redirect),
             JSON.stringify(result.spoofing),
             JSON.stringify(result.pageContent)
-]);
+        ]);
 
         const scanId = scanResponse.rows[0].id;
 
-        // 17. Зберігаємо виявлені ознаки.
         const detailQuery = `
             INSERT INTO scan_details
             (scan_id, feature, detected, risk_points, description)
@@ -458,11 +427,9 @@ const scoreBreakdown = {
             ]);
         }
 
-        // 18. Підтверджуємо транзакцію.
         await client.query("COMMIT");
         transactionStarted = false;
 
-        // 19. Повертаємо результат.
         res.status(201).json({
             message: "Аналіз URL успішно завершено та збережено",
             scanId,
@@ -499,7 +466,6 @@ const scoreBreakdown = {
     }
 }
 
-// Отримання історії сканувань
 async function getScans(req, res) {
     try {
         const query = `
@@ -529,17 +495,14 @@ async function getScans(req, res) {
 
 async function getScanDetails(req, res) {
     try {
-        // Отримуємо ID сканування з URL
         const { id } = req.params;
 
-        // Перевіряємо, чи ID є коректним числом
         if (!/^\d+$/.test(id) || Number(id) < 1) {
             return res.status(400).json({
                 message: "Некоректний ID сканування"
             });
         }
 
-        // Отримуємо основну інформацію про сканування
         const scanQuery = `
     SELECT
         id,
@@ -556,18 +519,16 @@ async function getScanDetails(req, res) {
     WHERE id = $1 AND user_id = $2
 `;
 
-const scanResponse = await pool.query(scanQuery, [
-    id,
-    req.user.userId
-]);
-        // Перевіряємо, чи існує таке сканування
+        const scanResponse = await pool.query(scanQuery, [
+            id,
+            req.user.userId
+        ]);
         if (scanResponse.rows.length === 0) {
             return res.status(404).json({
                 message: "Сканування не знайдено"
             });
         }
 
-        // Отримуємо всі виявлені ознаки
         const detailsQuery = `
             SELECT feature, detected, risk_points, description
             FROM scan_details
@@ -580,7 +541,6 @@ const scanResponse = await pool.query(scanQuery, [
             [id]
         );
 
-        // Повертаємо повну інформацію
         res.status(200).json({
             message: "Деталі сканування успішно отримано",
             scan: scanResponse.rows[0],
@@ -596,7 +556,6 @@ const scanResponse = await pool.query(scanQuery, [
     }
 }
 
-// Отримання статистики сканувань
 async function getScanStats(req, res) {
     try {
         const statsQuery = `
@@ -648,7 +607,6 @@ async function getScanStats(req, res) {
             ORDER BY days.day
         `;
 
-        // 3. П'ять URL з найвищим ризиком
         const riskyQuery = `
             SELECT id, url, risk_score, status, created_at
             FROM scans
@@ -661,12 +619,11 @@ async function getScanStats(req, res) {
 
         const [statsResult, activityResult, riskyResult] =
             await Promise.all([
-            pool.query(statsQuery, [userId]),
-            pool.query(activityQuery, [userId]),
-            pool.query(riskyQuery, [userId])
-        ]);
+                pool.query(statsQuery, [userId]),
+                pool.query(activityQuery, [userId]),
+                pool.query(riskyQuery, [userId])
+            ]);
 
-        // 4. Повертаємо статистику
         res.status(200).json({
             message: "Статистику успішно отримано",
             stats: statsResult.rows[0],
@@ -688,7 +645,6 @@ async function clearScanHistory(req, res) {
     try {
         await client.query("BEGIN");
 
-        // Видаляємо деталі тільки власних сканувань.
         await client.query(`
             DELETE FROM scan_details
             WHERE scan_id IN (
@@ -698,7 +654,6 @@ async function clearScanHistory(req, res) {
             )
         `, [req.user.userId]);
 
-        // Видаляємо тільки власні сканування.
         await client.query(`
             DELETE FROM scans
             WHERE user_id = $1

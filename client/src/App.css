@@ -2943,3 +2943,15 @@
         align-self: flex-start;
     }
 }
+
+.brand-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: #172d46;
+    color: #5ce0b0;
+    flex-shrink: 0;
+}
